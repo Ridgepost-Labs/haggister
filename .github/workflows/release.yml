@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read versioned file names
+        id: names
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          "installer=Haggister-Setup-$($pkg.version).exe" >> $env:GITHUB_OUTPUT
+      - name: Check tag matches package.json
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          if ("v$($pkg.version)" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match package.json version $($pkg.version)."
+          }
+      - name: Install packages
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: Build installer
+        run: npm run build:win
+      - name: Write SHA256SUMS.txt and print installer details
+        shell: pwsh
+        run: |
+          $installerName = "${{ steps.names.outputs.installer }}"
+          $installer = Get-Item -LiteralPath (Join-Path 'dist' $installerName)
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'dist\SHA256SUMS.txt'), "$hash  $($installer.Name)`n")
+          Write-Host "Installer: $($installer.Name)"
+          Write-Host "Size: $($installer.Length) bytes"
+          Write-Host "SHA-256: $hash"
+      - name: Upload installer artifacts
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: haggister-windows-installer-${{ github.ref_name }}
+          path: |
+            dist/${{ steps.names.outputs.installer }}
+            dist/SHA256SUMS.txt
+          retention-days: 3
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: haggister-windows-installer-${{ github.ref_name }}
+          path: release-artifacts
+      - name: Resolve versioned file names
+        id: names
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "installer=Haggister-Setup-${version}.exe" >> "$GITHUB_OUTPUT"
+          echo "notes=docs/release-notes/${GITHUB_REF_NAME}.md" >> "$GITHUB_OUTPUT"
+      - name: Verify checksums
+        run: |
+          cd release-artifacts
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: release-artifacts/${{ steps.names.outputs.installer }}
+      - name: Verify attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "release-artifacts/${{ steps.names.outputs.installer }}" --repo "$GITHUB_REPOSITORY"
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "release-artifacts/${{ steps.names.outputs.installer }}" \
+            "release-artifacts/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Haggister $GITHUB_REF_NAME" \
+            --notes-file "${{ steps.names.outputs.notes }}"
+
+  cleanup:
+    needs: release
+    if: ${{ needs.release.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this run's artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifacts_path="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts"
+          ids="$(gh api "$artifacts_path" --paginate --jq '.artifacts[].id')"
+          if [ -z "$ids" ]; then
+            echo "No artifact found for this run." >&2
+            exit 1
+          fi
+          for id in $ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null
+          done
+      - name: Confirm no artifact remains
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.total_count')"
+          if [ "$count" != "0" ]; then
+            echo "Artifacts remain for this run: $count" >&2
+            exit 1
+          fi
+          echo "No artifacts remain for this run."

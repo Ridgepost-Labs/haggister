@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="titlebar">
+      <div class="title-wrap">
+        <span class="app-dot" aria-hidden="true"></span>
+        <h1 id="app-title"></h1>
+      </div>
+      <div class="title-actions no-drag" role="toolbar" aria-label="App actions">
+        <button id="btn-hide" type="button">Hide</button>
+        <button id="btn-settings" type="button">Settings</button>
+        <button id="btn-about" type="button">About</button>
+      </div>
+    </header>
+
+    <div id="shortcut-alert" class="alert" role="status" hidden></div>
+    <div id="setup-shortcut-message" class="alert" role="status" hidden></div>
+
+    <main id="content">
+      <section id="setup-screen" aria-labelledby="setup-title">
+        <div class="section-head">
+          <h2 id="setup-title">Set up the deal</h2>
+          <p class="muted">Goal and walk-away are required. The opening offer is optional.</p>
+        </div>
+        <form id="setup-form" novalidate>
+          <fieldset class="group">
+            <legend>Which side?</legend>
+            <label class="radio"><input type="radio" name="direction" value="higher" checked> I want a higher number</label>
+            <label class="radio"><input type="radio" name="direction" value="lower"> I want a lower number</label>
+            <p id="err-direction" class="field-error" role="alert"></p>
+          </fieldset>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="setup-currency">Currency sign</label>
+              <input id="setup-currency" maxlength="4" autocomplete="off" spellcheck="false" value="$">
+              <p class="hint">Label only.</p>
+              <p id="err-currency" class="field-error" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="setup-unit">Unit (optional)</label>
+              <input id="setup-unit" maxlength="20" placeholder="per year" autocomplete="off" spellcheck="false">
+              <p class="hint">Label only.</p>
+              <p id="err-unit" class="field-error" role="alert"></p>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="setup-goal">Goal</label>
+              <input id="setup-goal" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="95000">
+              <p id="err-goal" class="field-error" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="setup-walkaway">Walk-away number</label>
+              <input id="setup-walkaway" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="85000">
+              <p id="err-walkaway" class="field-error" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="setup-opening">Opening offer (optional)</label>
+              <input id="setup-opening" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="102000">
+              <p id="err-opening" class="field-error" role="alert"></p>
+            </div>
+          </div>
+
+          <div id="setup-trades-wrap" hidden></div>
+
+          <p id="setup-general-error" class="alert" role="alert" hidden></p>
+
+          <div class="actions">
+            <button id="btn-start" type="submit" class="primary">Start deal</button>
+            <button id="btn-cancel-edit" type="button" hidden>Cancel edit</button>
+            <button id="btn-open-deals-setup" type="button">Saved deals</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="deal-screen" hidden aria-label="Deal overlay">
+        <div class="deal-top">
+          <div class="status-line">
+            <span id="save-status" class="badge">In memory only — not saved</span>
+            <span id="deal-name-label" class="muted"></span>
+          </div>
+          <div class="deal-actions">
+            <button id="btn-save-deal" type="button" hidden>Save this deal</button>
+            <div class="menu-wrap">
+              <button id="btn-deal-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="deal-menu">Deal</button>
+              <div id="deal-menu" class="menu" role="menu" aria-labelledby="btn-deal-menu" hidden>
+                <button id="btn-open-deals" type="button" role="menuitem">Saved deals</button>
+                <button id="btn-edit-setup" type="button" role="menuitem">Edit setup</button>
+                <button id="btn-new-deal" type="button" role="menuitem">New deal</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p id="save-error" class="alert" role="alert" hidden></p>
+
+        <div id="cards" class="cards numbers-row" aria-live="polite">
+          <div class="card" role="group" aria-label="Their last offer">
+            <div class="card-label">Their last offer</div>
+            <div id="their-last" class="big-number">—</div>
+            <div id="unit-their" class="unit muted"></div>
+          </div>
+          <div class="card" role="group" aria-label="Your last offer">
+            <div class="card-label">Your last offer</div>
+            <div id="my-last" class="big-number">—</div>
+            <div id="unit-mine" class="unit muted"></div>
+          </div>
+          <div class="card suggestion" role="group" aria-label="Suggestion">
+            <div class="card-label">Suggestion</div>
+            <div id="suggestion-number" class="big-number">—</div>
+            <div id="suggestion-message" class="suggestion-message"></div>
+            <div id="unit-suggest" class="unit muted"></div>
+          </div>
+        </div>
+
+        <section id="lines-section" class="line-strip" aria-labelledby="lines-title">
+          <div class="line-head">
+            <h2 id="lines-title">Line to say</h2>
+            <span id="line-counter" class="muted"></span>
+          </div>
+          <div class="line-main">
+            <p id="line-text" class="line-text"></p>
+            <span id="line-kind" class="line-kind" hidden></span>
+          </div>
+          <div class="actions line-actions">
+            <button id="btn-next-line" type="button" aria-label="Next line">Next</button>
+            <button id="btn-copy-line" type="button">Copy</button>
+          </div>
+          <p id="copy-status" class="hint" role="status"></p>
+        </section>
+
+        <section id="entry-section" aria-labelledby="entry-title">
+          <h2 id="entry-title" class="compact-heading">Enter an offer</h2>
+          <div class="entry-grid">
+            <form id="form-they" class="entry-card" data-side="they" novalidate>
+              <label for="input-they" class="entry-label">They offered</label>
+              <input id="input-they" data-side="they" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="84000 or 84k">
+              <div class="note-toggle-row">
+                <button id="btn-add-note-they" type="button" class="link-button" aria-expanded="false" aria-controls="note-wrap-they">Add a note</button>
+              </div>
+              <div id="note-wrap-they" hidden>
+                <label for="note-they" class="small-label">Note (optional)</label>
+                <input id="note-they" data-side="they" maxlength="120" autocomplete="off" placeholder="Short note">
+              </div>
+              <div class="actions">
+                <button type="submit" id="btn-they" class="primary">Preview offer</button>
+              </div>
+            </form>
+
+            <form id="form-me" class="entry-card" data-side="me" novalidate>
+              <label for="input-me" class="entry-label">I offered</label>
+              <input id="input-me" data-side="me" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="102000 or 102k">
+              <div class="note-toggle-row">
+                <button id="btn-add-note-me" type="button" class="link-button" aria-expanded="false" aria-controls="note-wrap-me">Add a note</button>
+              </div>
+              <div id="note-wrap-me" hidden>
+                <label for="note-me" class="small-label">Note (optional)</label>
+                <input id="note-me" data-side="me" maxlength="120" autocomplete="off" placeholder="Short note">
+              </div>
+              <div class="actions">
+                <button type="submit" id="btn-me" class="primary">Preview offer</button>
+              </div>
+            </form>
+          </div>
+          <div id="shared-preview" class="preview shared-preview" aria-live="polite" hidden></div>
+        </section>
+
+        <section id="limits-section" aria-labelledby="limits-title">
+          <div class="section-head row-between">
+            <h2 id="limits-title">Where things stand</h2>
+            <button id="btn-hide-limits" type="button" aria-pressed="false">Hide my limits</button>
+          </div>
+          <div id="limit-track" class="limit-track lanes-1" aria-hidden="true">
+            <div class="limit-line"></div>
+            <span id="marker-goal" class="limit-marker goal lane-0 pos-0"><span class="dot"></span><span class="marker-label"></span></span>
+            <span id="marker-walk" class="limit-marker walk lane-0 pos-0"><span class="dot"></span><span class="marker-label"></span></span>
+            <span id="marker-theirs" class="limit-marker theirs lane-0 pos-0"><span class="dot"></span><span class="marker-label"></span></span>
+            <span id="marker-yours" class="limit-marker yours lane-0 pos-0"><span class="dot"></span><span class="marker-label"></span></span>
+          </div>
+          <p id="limits-sr-text" class="sr-only"></p>
+          <p class="hint" aria-hidden="true">Better for you is on the right.</p>
+        </section>
+
+        <section id="history-section" aria-labelledby="history-title">
+          <div class="section-head row-between">
+            <h2 id="history-title">Offers</h2>
+            <button id="btn-undo" type="button">Undo last offer</button>
+          </div>
+          <p id="history-empty" class="muted">No offers yet.</p>
+          <ul id="offer-list" class="offer-list" aria-label="Offer history"></ul>
+        </section>
+
+        <section id="trades-section" aria-labelledby="trades-title" hidden>
+          <h2 id="trades-title">Things to trade</h2>
+          <ul id="trade-list" class="trade-list" aria-label="Things to trade"></ul>
+        </section>
+      </section>
+    </main>
+
+    <div id="modal-root" hidden></div>
+    <div id="sr-status" class="sr-only" aria-live="polite"></div>
+  </div>
+  <script src="renderer-bundle.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

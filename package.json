@@ -1,0 +1,77 @@
+{
+  "name": "haggister",
+  "productName": "Haggister",
+  "version": "1.0.0",
+  "description": "A private, local-only overlay for haggling over one price.",
+  "homepage": "https://ridgepost-labs.net",
+  "author": "Ridgepost Labs <RPL@ridgepost-labs.net>",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "test:electron": "electron test/support/electron-probe-main.js",
+    "test:main": "node test/support/main-size-test.js",
+    "bundle": "node scripts/bundle-renderer.js",
+    "make-icons": "node scripts/make-icons.js",
+    "build:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "net.ridgepostlabs.haggister",
+    "productName": "Haggister",
+    "copyright": "Copyright © 2026 Ridgepost Labs",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "assets/icon.png",
+      "assets/tray.png",
+      "package.json",
+      "LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Haggister-Setup-${version}.${ext}",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "packElevateHelper": false,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
+      "include": "build/installer.nsh"
+    },
+    "publish": null
+  }
+}
